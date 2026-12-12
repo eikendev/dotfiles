@@ -31,11 +31,8 @@
     ],
     "deny": [
       "Read(.env)",
-      "Read(.env.*)",
       "Read(**/.env)",
-      "Read(**/.env.*)",
       "Read(**/*.env)",
-      "Read(**/*.env.*)",
       "Read(**/*.pem)",
       "Read(**/*.key)",
       "Bash(sudo *)",
@@ -105,21 +102,15 @@
     "filesystem": {
       "denyWrite": [
         "./.env",
-        "./.env.*",
         "./**/.env",
-        "./**/.env.*",
         "./**/*.env",
-        "./**/*.env.*",
         "./**/*.pem",
         "./**/*.key"
       ],
       "denyRead": [
         "./.env",
-        "./.env.*",
         "./**/.env",
-        "./**/.env.*",
         "./**/*.env",
-        "./**/*.env.*",
         "./**/*.pem",
         "./**/*.key"
       ]
