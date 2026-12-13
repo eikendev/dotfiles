@@ -23,6 +23,10 @@ if status is-interactive
 			jj util completion fish | source
 		end
 
+		if type -q mise
+			mise activate fish | source
+		end
+
 		if type -q zellij
 			eval (zellij setup --generate-auto-start fish | string collect)
 		end
