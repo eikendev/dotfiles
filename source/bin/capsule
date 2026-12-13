@@ -9,14 +9,15 @@ set -o pipefail
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/openshell/capsule"
 POLICY="${CAPSULE_POLICY:-$CONFIG_DIR/policy.yaml}"
-PROFILE="${CAPSULE_PROFILE:-$CONFIG_DIR/openrouter.yaml}"
 OPENCODE_CONFIG="${CAPSULE_OPENCODE_CONFIG:-$CONFIG_DIR/opencode.json}"
 # Fully qualified, Podman refuses to resolve a short name without a TTY.
 IMAGE="${CAPSULE_IMAGE:-ghcr.io/nvidia/openshell-community/sandboxes/base:latest}"
 MODEL="${CAPSULE_MODEL:-}"
 
-# Name of the provider in the gateway, and of the provider type the profile declares.
-PROVIDER="openrouter"
+# Profile ids, profiles live in $CONFIG_DIR/<id>.yaml. The first is the login default.
+PROVIDERS=(opencode-go openrouter)
+declare -A KEY_VARS=([opencode-go]=OPENCODE_API_KEY [openrouter]=OPENROUTER_API_KEY)
+declare -A KEY_NAMES=([opencode-go]="OpenCode API key" [openrouter]="OpenRouter API key")
 
 ADJECTIVES=(amber brave calm clever dusty eager fuzzy gentle happy icy jolly keen
 	lucky mellow nimble odd proud quiet rusty sunny tidy vivid witty zesty)
@@ -39,9 +40,11 @@ usage() {
 	cat <<'EOF'
 Usage: capsule <command> [box]
 
-  login            Store the OpenRouter API key in the gateway
-  up [name]        Create a box with the current directory mounted read-write;
-                   the name is generated when omitted
+  login [provider] Store a provider's API key in the gateway; the provider is
+                   opencode-go (default) or openrouter
+  up [name]        Create a box with the current directory mounted read-write
+                   and every logged-in provider attached; the name is
+                   generated when omitted
   run [box]        Open opencode in a box
   shell [box]      Open bash in a box
   policy [box]     Apply the policy file to a running box
@@ -57,8 +60,9 @@ Environment:
   CAPSULE_IMAGE    Sandbox image (default: OpenShell's community base image)
   CAPSULE_MODEL    Model passed to opencode with -m (default: opencode.json)
   CAPSULE_POLICY   Policy file (default: ~/.config/openshell/capsule/policy.yaml)
-  CAPSULE_PROFILE  Provider profile imported by login
-                   (default: ~/.config/openshell/capsule/openrouter.yaml)
+  CAPSULE_PROVIDERS
+                   Providers attached by up, space-separated
+                   (default: every logged-in provider)
   CAPSULE_OPENCODE_CONFIG
                    opencode config written into the box by run
                    (default: ~/.config/openshell/capsule/opencode.json)
@@ -124,23 +128,51 @@ box_exec() {
 		sh -c 'cd "$1" 2>/dev/null || true; shift; exec "$@"' sh "$(basename "$PWD")" "$@"
 }
 
+known_provider() {
+	[[ -n "${KEY_VARS[$1]:-}" ]] || die "unknown provider: $1 (known: ${PROVIDERS[*]})"
+}
+
+# Import is create-only, a changed profile needs `openshell profile delete <id>`.
 import_profile() {
-	[[ -f "$PROFILE" ]] || die "provider profile not found: $PROFILE"
-	openshell provider profile import -f "$PROFILE" ||
-		die "could not import provider profile $PROFILE"
+	local id=$1
+	local profile="$CONFIG_DIR/$id.yaml"
+	[[ -f "$profile" ]] || die "provider profile not found: $profile"
+	openshell profile describe "$id" >/dev/null 2>&1 && return
+	openshell profile import -f "$profile" ||
+		die "could not import provider profile $profile"
+}
+
+# Prints CAPSULE_PROVIDERS, or else every logged-in provider.
+attached_providers() {
+	local provider
+	if [[ -n "${CAPSULE_PROVIDERS:-}" ]]; then
+		for provider in $CAPSULE_PROVIDERS; do
+			known_provider "$provider"
+			printf '%s\n' "$provider"
+		done
+		return
+	fi
+	for provider in "${PROVIDERS[@]}"; do
+		if openshell provider get "$provider" >/dev/null 2>&1; then
+			printf '%s\n' "$provider"
+		fi
+	done
 }
 
 cmd_login() {
+	local provider=${1:-${PROVIDERS[0]}}
+	known_provider "$provider"
+
 	local key
-	read -rsp 'OpenRouter API key: ' key
+	read -rsp "${KEY_NAMES[$provider]}: " key
 	echo >&2
 	[[ -n "$key" ]] || die "no key entered"
 
-	import_profile
+	import_profile "$provider"
 	# Recreate so that login also rotates an existing key.
-	openshell provider delete "$PROVIDER" >/dev/null 2>&1 || true
-	OPENROUTER_API_KEY="$key" openshell provider create \
-		--name "$PROVIDER" --type openrouter --from-existing
+	openshell provider delete "$provider" >/dev/null 2>&1 || true
+	env "${KEY_VARS[$provider]}=$key" openshell provider create \
+		--name "$provider" --type "$provider" --from-existing
 }
 
 cmd_up() {
@@ -152,6 +184,15 @@ cmd_up() {
 	local name=${1:-}
 	[[ -n "$name" ]] || name=$(gen_name)
 
+	# Separate assignment, so that a die in the subshell stops up.
+	local names provider
+	local -a providers=()
+	names=$(attached_providers) || exit 1
+	for provider in $names; do
+		providers+=(--provider "$provider")
+	done
+	((${#providers[@]})) || die "no provider logged in; run 'capsule login' first"
+
 	# The policy only allows writes under /sandbox.
 	local target driver
 	target="/sandbox/$(basename "$PWD")"
@@ -161,7 +202,7 @@ cmd_up() {
 		{podman: {mounts: [bind($src; $dst; false)] + (if $git then [bind($src + "/.git"; $dst + "/.git"; true)] else [] end)}}')
 
 	# Only the name goes to stdout, so that it can be captured.
-	openshell sandbox create --name "$name" --from "$IMAGE" --provider "$PROVIDER" --policy "$POLICY" \
+	openshell sandbox create --name "$name" --from "$IMAGE" "${providers[@]}" --policy "$POLICY" \
 		--driver-config-json "$driver" --detach >&2
 	openshell sandbox exec -n "$name" --no-tty -- test -w "$target" ||
 		die "box $name cannot write to $target; check userns in the gateway config against the image's user"
@@ -235,16 +276,16 @@ main() {
 			usage
 			return
 			;;
-		login | ps) max=0 ;;
+		ps) max=0 ;;
 		policy) max=2 ;;
-		up | run | shell | logs | down) ;;
+		login | up | run | shell | logs | down) ;;
 		*) usage_error "unknown command: $cmd" ;;
 	esac
 	(($# <= max)) || usage_error "too many arguments for $cmd"
 
 	need openshell
 	case "$cmd" in
-		login) cmd_login ;;
+		login) cmd_login "$@" ;;
 		up) cmd_up "$@" ;;
 		run) cmd_run "$@" ;;
 		shell) cmd_shell "$@" ;;
