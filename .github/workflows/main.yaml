@@ -33,18 +33,5 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
 
-      # Part of the cache key, a store database from another Nix version
-      # can have a different schema and fails to merge on restore.
-      - name: Get Nix version
-        id: nix-version
-        run: echo "version=$(nix eval --raw --expr builtins.nixVersion)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Nix store
-        uses: nix-community/cache-nix-action@v7
-        with:
-          primary-key: nix-${{ runner.os }}-${{ steps.nix-version.outputs.version }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ steps.nix-version.outputs.version }}-
-          gc-max-store-size-linux: 1G
-
       - name: Lint
         run: make lint
