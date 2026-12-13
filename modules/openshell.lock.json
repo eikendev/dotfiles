@@ -3,6 +3,7 @@
   "assets": {
     "openshell-x86_64-unknown-linux-musl.tar.gz": "c7a405a031cd2900d04a6489980a01653b6adac003b821dba0d5cc0e46240b5d",
     "openshell-gateway-x86_64-unknown-linux-gnu.tar.gz": "7bc66d05fce1f374f5d1b3a03b85ffb3feeb89a90c3caec60fed597b7577b6b5",
-    "openshell-prover-x86_64-unknown-linux-musl.tar.gz": "4347d75c950208f1c6b180bee8f7c4e765d66a3afdc86fd17b2797d617cd5211"
+    "openshell-prover-x86_64-unknown-linux-musl.tar.gz": "4347d75c950208f1c6b180bee8f7c4e765d66a3afdc86fd17b2797d617cd5211",
+    "openshell-driver-podman-x86_64-unknown-linux-gnu.tar.gz": "e962ca10ab26b733dbbee164295d65f454513e2b256a0695e31b01300a873766"
   }
 }

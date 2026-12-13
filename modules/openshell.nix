@@ -24,7 +24,8 @@ let
     ) pin.assets;
     sourceRoot = ".";
 
-    # The gateway links against glibc, the CLI and the prover are static.
+    # The gateway and the Podman driver link against glibc, the CLI and the
+    # prover are static.
     nativeBuildInputs = [ pkgs.autoPatchelfHook ];
     buildInputs = [ pkgs.stdenv.cc.cc.lib ];
 
@@ -32,7 +33,8 @@ let
     dontBuild = true;
 
     installPhase = ''
-      install -D -m 0755 -t "$out/bin" openshell openshell-gateway openshell-prover
+      # The gateway looks for its compute driver next to its own binary.
+      install -D -m 0755 -t "$out/bin" openshell openshell-gateway openshell-prover openshell-driver-podman
     '';
   };
 

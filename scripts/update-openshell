@@ -38,10 +38,11 @@ fi
 log "Pinned OpenShell version is $version, release $release is available."
 
 # Keeps the pinned assets and takes their sums from the release's checksum
-# files, named after the executable.
+# files, named after the executable. The drivers are listed in the CLI's file.
 assets='{}'
 while read -r asset; do
-	sums="${asset%%-x86_64-*}-checksums-sha256.txt"
+	sums="${asset%%-x86_64-*}"
+	sums="${sums%%-driver-*}-checksums-sha256.txt"
 	sum="$(curl -q -s -S -f -L "$repo/releases/download/$tag/$sums" |
 		awk -v asset="$asset" '$2 == asset || $2 == "*" asset { print $1 }')"
 	[[ "$sum" =~ ^[0-9a-f]{64}$ ]] || die "No checksum for $asset in $sums."
