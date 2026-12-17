@@ -54,7 +54,7 @@ touch "$file"
 start=$(grep -n -m1 "^$START_MARKER" "$file" | cut -d: -f1 || true)
 
 if [ -n "$start" ]; then
-	end=$(tail -n +"$start" "$file" | grep -n -m1 "^$END_MARKER" | cut -d: -f1 || true)
+	end=$(grep -n -m1 "^$END_MARKER" < <(tail -n +"$start" "$file") | cut -d: -f1 || true)
 
 	if [ -z "$end" ]; then
 		printf '%s\n' "Found the start of a generated block in $file but not its end." >&2
